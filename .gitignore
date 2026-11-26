@@ -4,3 +4,4 @@ backend/.venv/
 backend/__pycache__/
 src-tauri/target/
 backend/.env
+src-tauri/.env
