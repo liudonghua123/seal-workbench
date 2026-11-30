@@ -324,7 +324,7 @@ pub fn list_seals(config: SmpConfig) -> Result<Vec<SealItem>, String> {
     Ok(seals)
 }
 
-fn position_rule(p: &Placement) -> Value {
+fn position_rule(p: &Placement, user_id: &str) -> Value {
     let scale_x = if p.display_width > 0.0 { p.page_width / p.display_width } else { 1.0 };
     let scale_y = if p.display_height > 0.0 { p.page_height / p.display_height } else { 1.0 };
     let pdf_x = p.x * scale_x;
@@ -343,7 +343,9 @@ fn position_rule(p: &Placement) -> Value {
         rule["print_height"] = json!(print_height);
     }
     if p.seal_type == "person_signature" {
-        rule["person_signature_id"] = json!(p.seal_id);
+        // 文件签章接口不读取 person_signature_id：个人章按 rules[].user_id
+        // 定位签章所属人，再取其默认签字。
+        rule["user_id"] = json!(user_id);
     } else {
         rule["official_seal_id"] = json!(p.seal_id);
     }
@@ -379,7 +381,15 @@ pub fn sign_document(
     let merged = effective(&config)?;
     let client = client(&merged);
 
-    let rules: Vec<Value> = placements.iter().map(position_rule).collect();
+    // 个人章 rule 需要 user_id（签章所属人账号）；缺失时提示。
+    let user_id = merged.get("user_id").cloned().unwrap_or_default();
+    if placements.iter().any(|p| p.seal_type == "person_signature") && user_id.is_empty() {
+        return Err("个人章需要在设置中填写 user_id（签章所属人账号）".into());
+    }
+    let rules: Vec<Value> = placements
+        .iter()
+        .map(|p| position_rule(p, &user_id))
+        .collect();
     let extension = file_name
         .rsplit('.')
         .next()
@@ -410,7 +420,7 @@ pub fn sign_document(
         body.insert("description".into(), json!(description));
     }
     body.insert("operator".into(), json!(operator_value));
-    let user_id = merged.get("user_id").cloned().unwrap_or_default();
+    // 外层 user_id/extend_identifier 仅用于操作/授权校验场景；个人章定位靠 rules[].user_id。
     if !user_id.is_empty() {
         body.insert("user_id".into(), json!(user_id));
     }
