@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ListMagnifyingGlass, CaretDown, CaretUp, Copy, Check, ArrowsOutSimple,
-  X, CircleNotch, Gauge, Clock, Stamp,
+  ListMagnifyingGlass, Copy, Check, ArrowsOutSimple,
+  X, CircleNotch, Gauge, Clock, Stamp, CaretRight,
 } from '@phosphor-icons/react'
 import { tr } from '../i18n.js'
 
@@ -108,7 +108,7 @@ function sizeLabel(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-/** 状态行：方法 + 完整 URL + 状态码 + 耗时 + 大小。 */
+/** 状态行：方法 + 完整 URL + 状态码 + 耗时 + 大小。粘性吸顶，滚动时保持可见。 */
 function MetaBar({ log }) {
   return (
     <div className="api-metabar">
@@ -125,6 +125,10 @@ function MetaBar({ log }) {
   )
 }
 
+/**
+ * 选中条目的详情：渲染在列表之外的独立固定区域，
+ * 自身整体滚动（单一滚动容器），内部内容不再限高、互不覆盖。
+ */
 function LogDetail({ log }) {
   const [reqTab, setReqTab] = useState('params')
   const [resTab, setResTab] = useState('pretty')
@@ -136,11 +140,6 @@ function LogDetail({ log }) {
   const prettyResponse = useMemo(() => (
     responseJson ? JSON.stringify(responseJson.data, null, 2) : log.response
   ), [responseJson, log.response])
-
-  const [showFull, setShowFull] = useState(false)
-  const prettyClipped = showFull || prettyResponse.length <= 4000
-    ? prettyResponse
-    : prettyResponse.slice(0, 4000)
 
   return (
     <div className="api-detail">
@@ -206,9 +205,7 @@ function LogDetail({ log }) {
         </header>
         <div className="api-tab-body">
           {resTab === 'pretty' && responseIsJson && resView === 'text' && (
-            <div className={`api-collapse ${!showFull && prettyResponse.length > 4000 ? 'clipped' : ''}`}>
-              <pre className="api-pre">{prettyClipped}{!showFull && prettyResponse.length > 4000 ? '\n…' : ''}</pre>
-            </div>
+            <pre className="api-pre">{prettyResponse}</pre>
           )}
           {resTab === 'pretty' && responseIsJson && resView === 'table' && (
             <KvTable data={responseJson.data} expandable />
@@ -217,11 +214,6 @@ function LogDetail({ log }) {
           {resTab === 'raw' && <pre className="api-pre">{log.response}</pre>}
           {resTab === 'headers' && <KvTable data={log.response_headers} />}
         </div>
-        {resTab === 'pretty' && responseIsJson && resView === 'text' && prettyResponse.length > 4000 && (
-          <button type="button" className="kv-toggle wide" onClick={() => setShowFull((v) => !v)}>
-            {showFull ? 'Show less' : `Show all (${prettyResponse.length} chars)`}
-          </button>
-        )}
         {resTab === 'pretty' && responseIsJson && !responseJson.complete && (
           <p className="api-truncated-note">响应超长被截断，格式化视图可能不完整；Raw 为原始报文。</p>
         )}
@@ -230,16 +222,18 @@ function LogDetail({ log }) {
   )
 }
 
-/** 每条日志独立维护展开状态，互不影响。 */
-function LogRow({ log }) {
-  const [open, setOpen] = useState(false)
+/**
+ * 列表行：只渲染行头，点击选中；详情不在这里渲染，
+ * 由面板统一放在下方固定详情区（Postman 布局）。
+ */
+function LogRow({ log, selected, onSelect }) {
   return (
-    <li className={`api-log-item ${log.ok ? 'ok' : 'bad'} ${open ? 'open' : ''}`}>
+    <li className={`api-log-item ${log.ok ? 'ok' : 'bad'}`}>
       <button
         type="button"
-        className="api-log-head"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
+        className={`api-log-head ${selected ? 'selected' : ''}`}
+        onClick={() => onSelect(log)}
+        aria-pressed={selected}
       >
         <span className="api-log-time">{log.time}</span>
         <span className={`api-log-method ${log.ok ? '' : 'bad'}`}>{log.method || 'POST'}</span>
@@ -248,23 +242,41 @@ function LogRow({ log }) {
           {log.http_status || 'ERR'}
         </span>
         <span className="api-log-ms">{log.elapsed_ms}ms</span>
-        <span className="api-log-caret">{open ? <CaretUp size={13} /> : <CaretDown size={13} />}</span>
+        <span className={`api-log-caret ${selected ? 'open' : ''}`}>
+          <CaretRight size={12} />
+        </span>
       </button>
-      {open && <LogDetail log={log} />}
     </li>
   )
 }
 
+const keyOf = (log) => log.id ?? `${log.time}-${log.path}`
+
 export default function ApiLogPanel({ lang, logs, loading, onRefresh, onClear }) {
   const t = (key) => tr(lang, key)
   const [maximized, setMaximized] = useState(false)
+  const [selectedId, setSelectedId] = useState(null)
   const listRef = useRef(null)
 
   const ordered = useMemo(() => [...logs].reverse(), [logs])
 
+  // 选中项被清空/淘汰时，自动选中最新一条
+  useEffect(() => {
+    if (!ordered.length) {
+      if (selectedId !== null) setSelectedId(null)
+      return
+    }
+    if (!ordered.some((l) => keyOf(l) === selectedId)) {
+      setSelectedId(keyOf(ordered[0]))
+    }
+  }, [ordered, selectedId])
+
+  // 新日志到来时列表回到顶部
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0
   }, [logs.length, maximized])
+
+  const selected = ordered.find((l) => keyOf(l) === selectedId) || null
 
   const panel = (
     <section className="panel api-log-panel">
@@ -297,11 +309,25 @@ export default function ApiLogPanel({ lang, logs, loading, onRefresh, onClear })
           <p>{t('apiLogEmpty')}</p>
         </div>
       ) : (
-        <ul className="api-log-list" ref={listRef}>
-          {ordered.map((log) => (
-            <LogRow key={log.id || `${log.time}-${log.path}`} log={log} />
-          ))}
-        </ul>
+        <>
+          <div className="api-log-list-wrap">
+            <ul className="api-log-list" ref={listRef}>
+              {ordered.map((log) => (
+                <LogRow
+                  key={keyOf(log)}
+                  log={log}
+                  selected={selectedId === keyOf(log)}
+                  onSelect={(l) => setSelectedId(keyOf(l))}
+                />
+              ))}
+            </ul>
+          </div>
+          {selected && (
+            <div className="api-log-detail-area">
+              <LogDetail key={keyOf(selected)} log={selected} />
+            </div>
+          )}
+        </>
       )}
     </section>
   )
