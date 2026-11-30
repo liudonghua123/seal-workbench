@@ -1,7 +1,24 @@
+# dependencies / build
 node_modules/
 dist/
+src-tauri/target/
+
+# python
 backend/.venv/
 backend/__pycache__/
-src-tauri/target/
+**/__pycache__/
+*.pyc
+
+# secrets / local config
 backend/.env
 src-tauri/.env
+.env
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# tauri generated schemas
+src-tauri/gen/schemas/

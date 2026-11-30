@@ -1,57 +1,77 @@
-# Seal Workbench · 电子签章工作台
+# Seal Workbench
 
-桌面端（Tauri v2）+ Web 端双形态的电子签章工作台：上传 PDF → 获取印章 → 拖拽定位 → 调用 SMP 签章 → 验证签名。
+Desktop (Tauri v2) + Web dual-mode e-signature workbench: upload a PDF → fetch seals → drag & drop placement → sign via the SMP API → verify signatures.
 
-## 分支说明
+> 中文说明见 [README.zh_CN.md](README.zh_CN.md)
 
-- `main`：Web 基线（FastAPI 后端 + Vite 前端）
-- `refactor/tauri-desktop`：**本分支**。移除 Web Server 依赖，SMP 请求由 Rust command 本地直连，Tauri v2 打包为桌面应用。浏览器开发模式仍可回退 FastAPI 代理。
+## Features
 
-## 架构
+- **Seal library** — fetch official seals and personal signatures from the SMP service, preview thumbnails included
+- **Visual placement** — drag a seal onto the PDF page, drag to move, drag the corner handle to resize, arrow keys to nudge, `Delete` to remove
+- **Coordinate conversion** — CSS px on screen → PDF points (lower-left origin) handled automatically
+- **Message verification** — verify `plaintext + signature_value` pairs through the SMP verify API
+- **PDF signature check** — local `/ByteRange` inspection (certificate-chain trust validation planned)
+- **Guided tour** — driver.js onboarding covering the full workflow
+- **Bilingual UI** — English / 简体中文, persisted per client
+
+## Architecture
 
 ```
-frontend/                React 18 + Vite 6（毛玻璃 UI，Plus Jakarta Sans，Phosphor 图标）
-  src/api.js             请求层：Tauri invoke ⇄ FastAPI fetch 双通道
-  src/App.jsx            工作台主界面 + driver.js 指引
-src-tauri/               Tauri v2 桌面壳（Rust 1.100）
-  src/smp.rs             SMP 客户端：HMAC-SHA256 签名 + form 请求
-  src/commands.rs        命令层：get_config / list_seals / sign_document / verify_message / verify_pdf / open_path
-  src-tauri/.env.example 配置模板（BASE_URL / APP_KEY / APP_SECRET / USER_ID…）
-backend/                 （仅浏览器回退模式使用）FastAPI + pyhanko
+frontend/                  React 18 + Vite 6 (glassmorphism UI, Plus Jakarta Sans, Phosphor icons)
+  src/api.js               Request layer: Tauri invoke ⇄ FastAPI fetch dual channel
+  src/App.jsx              Workbench UI + driver.js tour
+  src/components/          SealLibrary / SettingsDialog / VerifyPanel
+src-tauri/                 Tauri v2 desktop shell (Rust)
+  src/smp.rs               SMP client: HMAC-SHA256 request signing + form POST
+  src/commands.rs          Commands: get_config / list_seals / sign_document / verify_message / verify_pdf / open_path
+  .env.example             Config template (BASE_URL / APP_KEY / APP_SECRET / USER_ID …)
+backend/                   FastAPI + pyhanko (browser fallback mode only)
+design-system/             UI design-system documents
 ```
 
-## 桌面端运行
+**Dual channel**: inside the Tauri app all SMP requests (including HMAC signing) run in the Rust process — `APP_SECRET` never enters the WebView. In browser dev mode the frontend falls back to the FastAPI proxy.
 
-```powershell
-# 前置：Rust 1.85+（MSVC）、Node 20+
+## Getting started (Desktop)
+
+Prerequisites: Rust 1.85+ (MSVC), Node 20+.
+
+```bash
 cd frontend
 npm install
 
-cd ../src-tauri
-cargo tauri dev      # 或: npx tauri dev（在仓库根目录用 npm exec）
+# from the repository root
+npx --prefix frontend tauri dev
 ```
 
-打包：
+Build a release bundle (NSIS installer + standalone exe):
 
-```powershell
-cd src-tauri
-cargo tauri build    # 产出 NSIS 安装包 target/release/bundle/nsis/
+```bash
+npx --prefix frontend tauri build
+# output: src-tauri/target/release/bundle/nsis/
 ```
 
-配置：把 `src-tauri/.env.example` 复制为 `.env`（开发时放 `src-tauri/`；发布后放安装目录，与 exe 同级），填写 SMP 地址与凭据。前端 Settings 中的非空覆盖值优先于 `.env`；`APP_SECRET` 只保存在本机，不会回传前端。
+Configuration: copy `src-tauri/.env.example` to `.env` (in `src-tauri/` during development; next to the installed exe in production) and fill in the SMP endpoint and credentials. Non-empty overrides entered in the frontend Settings take precedence over `.env`; `APP_SECRET` is stored locally only and never returned to the UI.
 
-## 浏览器开发模式（回退）
+## Getting started (Browser fallback)
 
-```powershell
-cd backend; uv sync --extra verify; uv run uvicorn app.main:app --port 8010
-cd frontend; npm run dev   # http://127.0.0.1:5173，代理 /api → 8010
+```bash
+cd backend && uv sync --extra verify && uv run uvicorn app.main:app --port 8010
+cd frontend && npm run dev   # http://127.0.0.1:5173, proxies /api → 8010
 ```
 
-## 安全说明
+## Security notes
 
-- 桌面端所有 SMP 请求（含 HMAC 签名）在 Rust 进程内完成，`APP_SECRET` 不进入 WebView。
-- PDF 验签当前为本地结构检查（定位 `/ByteRange` 签名对象并校验区间）；证书链信任校验计划引入 Rust PKI 库。
+- All SMP requests are signed with HMAC-SHA256 inside the Rust process; the secret is never exposed to the frontend.
+- PDF verification currently performs structural checks (locates `/ByteRange` signature objects and validates ranges); full PKI chain validation is planned.
+- Nonce + timestamp anti-replay is applied to every SMP request.
 
-## 设计系统
+## Contributing
 
-`design-system/seal-workbench-aurora/MASTER.md`（当前生效）与 `design-system/seal-workbench/MASTER.md`（极简历史版）。
+1. Fork and create a branch (`feat/...` or `fix/...`)
+2. Keep the dual-channel request layer in sync: a new API must exist in both `frontend/src/api.js` paths
+3. Run `npm run build` (frontend) and `cargo check` (src-tauri) before submitting
+4. Open a Pull Request describing the change and testing done
+
+## License
+
+[MIT](LICENSE)
