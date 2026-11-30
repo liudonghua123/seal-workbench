@@ -206,14 +206,9 @@ function LogDetail({ log }) {
         </header>
         <div className="api-tab-body">
           {resTab === 'pretty' && responseIsJson && resView === 'text' && (
-            <>
+            <div className={`api-collapse ${!showFull && prettyResponse.length > 4000 ? 'clipped' : ''}`}>
               <pre className="api-pre">{prettyClipped}{!showFull && prettyResponse.length > 4000 ? '\n…' : ''}</pre>
-              {prettyResponse.length > 4000 && (
-                <button type="button" className="kv-toggle wide" onClick={() => setShowFull((v) => !v)}>
-                  {showFull ? 'Show less' : `Show all (${prettyResponse.length} chars)`}
-                </button>
-              )}
-            </>
+            </div>
           )}
           {resTab === 'pretty' && responseIsJson && resView === 'table' && (
             <KvTable data={responseJson.data} expandable />
@@ -222,6 +217,11 @@ function LogDetail({ log }) {
           {resTab === 'raw' && <pre className="api-pre">{log.response}</pre>}
           {resTab === 'headers' && <KvTable data={log.response_headers} />}
         </div>
+        {resTab === 'pretty' && responseIsJson && resView === 'text' && prettyResponse.length > 4000 && (
+          <button type="button" className="kv-toggle wide" onClick={() => setShowFull((v) => !v)}>
+            {showFull ? 'Show less' : `Show all (${prettyResponse.length} chars)`}
+          </button>
+        )}
         {resTab === 'pretty' && responseIsJson && !responseJson.complete && (
           <p className="api-truncated-note">响应超长被截断，格式化视图可能不完整；Raw 为原始报文。</p>
         )}
