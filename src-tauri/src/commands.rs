@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tauri::command;
 
-use crate::smp::SmpClient;
+use crate::smp::{take_api_logs, SmpClient};
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -578,4 +578,10 @@ pub fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("打开失败: {e}"))
+}
+
+/// 取出 SMP API 调用日志（take 语义：取出后清空缓冲）。
+#[command]
+pub fn take_api_logs_command() -> Vec<crate::smp::ApiLog> {
+    take_api_logs()
 }

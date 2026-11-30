@@ -12,6 +12,7 @@ pub fn run() {
             commands::verify_message,
             commands::verify_pdf,
             commands::open_path,
+            commands::take_api_logs_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

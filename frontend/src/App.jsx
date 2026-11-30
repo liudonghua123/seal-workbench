@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { driver } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -12,6 +12,7 @@ import { tr } from './i18n.js'
 import SettingsDialog from './components/SettingsDialog.jsx'
 import SealLibrary from './components/SealLibrary.jsx'
 import VerifyPanel from './components/VerifyPanel.jsx'
+import ApiLogPanel from './components/ApiLogPanel.jsx'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
 
@@ -65,6 +66,7 @@ export default function App() {
   const [busy, setBusy] = useState('')
   const [signed, setSigned] = useState(null)
   const [verifyResult, setVerifyResult] = useState(null)
+  const [apiLogs, setApiLogs] = useState([])
 
   const canvasRef = useRef(null)
   const stageRef = useRef(null)
@@ -97,6 +99,19 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('seal-workbench-theme', theme) }, [theme])
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('seal-workbench-lang', lang) }, [lang])
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 3600); return () => clearTimeout(id) }, [toast])
+
+  // 轮询 API 调用日志（Rust 端 take 语义：取出即清空缓冲）。
+  const pollApiLogs = useCallback(() => {
+    api.takeApiLogs?.()
+      .then((logs) => { if (Array.isArray(logs) && logs.length) setApiLogs((prev) => [...prev, ...logs].slice(-50)) })
+      .catch(() => { /* 面板不可用时静默 */ })
+  }, [])
+  useEffect(() => {
+    if (!api.takeApiLogs) return
+    pollApiLogs()
+    const id = setInterval(pollApiLogs, 2000)
+    return () => clearInterval(id)
+  }, [pollApiLogs])
 
   function buildTour() {
     const exists = (ref) => Boolean(ref.current)
@@ -538,6 +553,14 @@ export default function App() {
               onPdfVerify={(payload) => runVerification('pdf', payload)}
             />
           </div>
+
+          <ApiLogPanel
+            lang={lang}
+            logs={apiLogs}
+            loading={false}
+            onRefresh={pollApiLogs}
+            onClear={() => setApiLogs([])}
+          />
         </aside>
       </main>
 

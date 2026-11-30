@@ -91,4 +91,13 @@ export const api = {
     isTauri
       ? invoke('verify_pdf', { fileData: payload.file_data })
       : http('/verify/pdf', payload),
+
+  // 取出 API 调用日志（take 语义；浏览器模式由后端 /api/logs 提供）。
+  takeApiLogs: async () => {
+    if (isTauri) return invoke('take_api_logs_command', {})
+    const response = await fetch('/api/logs')
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(payload.detail || `Request failed (${response.status})`)
+    return payload.logs ?? []
+  },
 }
