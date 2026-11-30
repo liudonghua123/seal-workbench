@@ -497,7 +497,7 @@ p { margin: 0; text-wrap: pretty; }
   margin-top: 10px;
   flex: 0 1 auto;
   display: flex; flex-direction: column;
-  max-height: 38%;
+  max-height: 40vh;
 }
 .api-log-list {
   list-style: none; margin: 0; padding: 0;
@@ -565,11 +565,12 @@ p { margin: 0; text-wrap: pretty; }
 .api-log-caret { color: var(--muted-foreground); display: inline-flex; transition: transform 0.18s var(--ease); }
 .api-log-caret.open { transform: rotate(90deg); color: var(--ring); }
 
-/* 固定详情区：独立滚动容器，与列表互不影响 */
+/* 固定详情区：独立滚动容器，与列表互不影响。
+   正常模式固定高度（自身滚动）；浮层内改为 flex 撑满剩余空间。 */
 .api-log-detail-area {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  height: 300px;
   margin-top: 10px;
-  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--hairline);
