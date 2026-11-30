@@ -173,7 +173,7 @@ def list_seals(request: SealRequest) -> dict[str, Any]:
     return {"seals": seals}
 
 
-def _position_rule(placement: Placement) -> dict[str, Any]:
+def _position_rule(placement: Placement, user_id: str) -> dict[str, Any]:
     scale_x = placement.page_width / placement.display_width if placement.display_width else 1
     scale_y = placement.page_height / placement.display_height if placement.display_height else 1
     pdf_x = placement.x * scale_x
@@ -192,7 +192,9 @@ def _position_rule(placement: Placement) -> dict[str, Any]:
     if placement.print_height:
         rule["print_height"] = placement.print_height
     if placement.seal_type == "person_signature":
-        rule["person_signature_id"] = placement.seal_id
+        # 文件签章接口不读取 person_signature_id：个人章按 rules[].user_id
+        # 定位签章所属人，再取其默认签字。
+        rule["user_id"] = user_id
     else:
         rule["official_seal_id"] = placement.seal_id
     return rule
@@ -206,7 +208,12 @@ def sign_document(request: SignRequest) -> dict[str, Any]:
     client = _client(config)
     file_data = strip_data_url(request.file_data)
     extension = request.file_name.rsplit(".", 1)[-1].lower() if "." in request.file_name else "pdf"
-    rules = [_position_rule(p) for p in request.placements]
+
+    # 个人章 rule 需要 user_id（签章所属人账号）；缺失时报 400 提示。
+    person_placements = [p for p in request.placements if p.seal_type == "person_signature"]
+    if person_placements and not config["user_id"]:
+        raise HTTPException(400, "个人章需要在设置中填写 user_id（签章所属人账号）")
+    rules = [_position_rule(p, config["user_id"]) for p in request.placements]
 
     params: dict[str, Any] = {
         "file_data": file_data,
@@ -215,13 +222,16 @@ def sign_document(request: SignRequest) -> dict[str, Any]:
         "doc_title": request.doc_title,
         "description": request.description,
         "operator": request.operator or config["user_id"] or config["app_key"],
-        "user_id": config["user_id"],
-        "extend_identifier": config["extend_identifier"],
         "sms_id": request.sms_id,
         "evidence_event_id": request.evidence_event_id,
         "cert_serialnumber": request.cert_serialnumber,
         "rules": rules,
     }
+    # 外层 user_id/extend_identifier 仅用于操作/授权校验场景，个人章定位靠 rules[].user_id。
+    if config["user_id"]:
+        params["user_id"] = config["user_id"]
+    if config["extend_identifier"]:
+        params["extend_identifier"] = config["extend_identifier"]
     try:
         data = client.post("/api/sealflow/file/signature", **params)
     except SmpError as exc:
