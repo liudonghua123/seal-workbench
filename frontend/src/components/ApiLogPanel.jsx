@@ -223,17 +223,18 @@ function LogDetail({ log }) {
 }
 
 /**
- * 列表行：只渲染行头，点击选中；详情不在这里渲染，
- * 由面板统一放在下方固定详情区（Postman 布局）。
+ * 列表行：点击在本行下方展开详情；各行独立开合，可同时展开多条。
+ * 详情是普通文档流（无折叠盒、无 overflow 裁剪），列表整体滚动。
  */
-function LogRow({ log, selected, onSelect }) {
+function LogRow({ log }) {
+  const [open, setOpen] = useState(false)
   return (
     <li className={`api-log-item ${log.ok ? 'ok' : 'bad'}`}>
       <button
         type="button"
-        className={`api-log-head ${selected ? 'selected' : ''}`}
-        onClick={() => onSelect(log)}
-        aria-pressed={selected}
+        className={`api-log-head ${open ? 'open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
       >
         <span className="api-log-time">{log.time}</span>
         <span className={`api-log-method ${log.ok ? '' : 'bad'}`}>{log.method || 'POST'}</span>
@@ -242,10 +243,11 @@ function LogRow({ log, selected, onSelect }) {
           {log.http_status || 'ERR'}
         </span>
         <span className="api-log-ms">{log.elapsed_ms}ms</span>
-        <span className={`api-log-caret ${selected ? 'open' : ''}`}>
+        <span className={`api-log-caret ${open ? 'open' : ''}`}>
           <CaretRight size={12} />
         </span>
       </button>
+      {open && <LogDetail log={log} />}
     </li>
   )
 }
@@ -255,28 +257,14 @@ const keyOf = (log) => log.id ?? `${log.time}-${log.path}`
 export default function ApiLogPanel({ lang, logs, loading, onRefresh, onClear }) {
   const t = (key) => tr(lang, key)
   const [maximized, setMaximized] = useState(false)
-  const [selectedId, setSelectedId] = useState(null)
   const listRef = useRef(null)
 
   const ordered = useMemo(() => [...logs].reverse(), [logs])
-
-  // 选中项被清空/淘汰时，自动选中最新一条
-  useEffect(() => {
-    if (!ordered.length) {
-      if (selectedId !== null) setSelectedId(null)
-      return
-    }
-    if (!ordered.some((l) => keyOf(l) === selectedId)) {
-      setSelectedId(keyOf(ordered[0]))
-    }
-  }, [ordered, selectedId])
 
   // 新日志到来时列表回到顶部
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0
   }, [logs.length, maximized])
-
-  const selected = ordered.find((l) => keyOf(l) === selectedId) || null
 
   const panel = (
     <section className="panel api-log-panel">
@@ -309,35 +297,21 @@ export default function ApiLogPanel({ lang, logs, loading, onRefresh, onClear })
           <p>{t('apiLogEmpty')}</p>
         </div>
       ) : (
-        <>
-          <div className="api-log-list-wrap">
-            <ul className="api-log-list" ref={listRef}>
-              {ordered.map((log) => (
-                <LogRow
-                  key={keyOf(log)}
-                  log={log}
-                  selected={selectedId === keyOf(log)}
-                  onSelect={(l) => setSelectedId(keyOf(l))}
-                />
-              ))}
-            </ul>
-          </div>
-          {selected && (
-            <div className="api-log-detail-area">
-              <LogDetail key={keyOf(selected)} log={selected} />
-            </div>
-          )}
-        </>
+        <div className="api-log-list-wrap" ref={listRef}>
+          <ul className="api-log-list">
+            {ordered.map((log) => (
+              <LogRow key={keyOf(log)} log={log} />
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   )
 
-  if (maximized) {
-    return (
-      <div className="api-log-overlay" role="dialog" aria-modal="true" aria-label={t('apiLog')}>
-        {panel}
-      </div>
-    )
-  }
-  return panel
+  // 包装 div 常驻：最大化仅切换类名，避免组件树重挂载丢失行的展开状态
+  return (
+    <div className={maximized ? 'api-log-overlay' : 'api-log-inline'}>
+      {panel}
+    </div>
+  )
 }

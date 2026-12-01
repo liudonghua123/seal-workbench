@@ -501,29 +501,27 @@ p { margin: 0; text-wrap: pretty; }
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
   border-radius: 999px; padding: 1px 8px;
 }
-/* 面板主体：上列表 + 下详情两段式，flex 分配高度 */
-.api-log-panel > .api-log-list-wrap,
-.api-log-panel > .api-log-detail-area { min-height: 0; }
+/* 列表滚动容器：行内展开后整列表滚动 */
 .api-log-list-wrap {
-  margin-top: 12px;
   flex: 0 1 auto;
   display: flex; flex-direction: column;
   max-height: 40vh;
-}
-/* 列表：填充式行（无盒边框），行间 1px 规则线 */
-.api-log-list {
-  list-style: none; margin: 0; padding: 0;
+  margin-top: 12px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent;
 }
-.api-log-list::-webkit-scrollbar { width: 8px; }
-.api-log-list::-webkit-scrollbar-thumb {
+.api-log-list-wrap::-webkit-scrollbar { width: 8px; }
+.api-log-list-wrap::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
   border-radius: 999px;
 }
-.api-log-list::-webkit-scrollbar-thumb:hover {
+.api-log-list-wrap::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+/* 列表：填充式行（无盒边框），行间 1px 规则线 */
+.api-log-list {
+  list-style: none; margin: 0; padding: 0;
 }
 .api-log-item { flex-shrink: 0; }
 .api-log-item + .api-log-item .api-log-head { border-top: 1px solid color-mix(in srgb, var(--hairline) 62%, transparent); }
@@ -535,12 +533,12 @@ p { margin: 0; text-wrap: pretty; }
   transition: background 0.15s var(--ease);
 }
 .api-log-head:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
-/* 选中行：中性 active 填充 + 一次性左侧 accent 线（唯一彩色 chrome） */
-.api-log-head.selected {
+/* 展开行：中性填充 + 一次性左侧 accent 线（唯一彩色 chrome） */
+.api-log-head.open {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
   box-shadow: inset 2px 0 0 var(--ring);
 }
-.api-log-head.selected:hover { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+.api-log-head.open:hover { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
 .api-log-time {
   flex: none; font-variant-numeric: tabular-nums;
   color: var(--muted-foreground); font-size: 11px;
@@ -572,36 +570,21 @@ p { margin: 0; text-wrap: pretty; }
 .api-log-caret { flex: none; color: var(--muted-foreground); display: inline-flex; transition: transform 0.18s var(--ease); }
 .api-log-caret.open { transform: rotate(90deg); }
 
-/* 固定详情区：独立实底滚动容器，与列表互不影响。
-   正常模式固定高度；浮层内改为 flex 撑满剩余空间。 */
-.api-log-detail-area {
-  flex: 0 0 auto;
-  height: 300px;
-  margin-top: 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* 行内展开详情：普通文档流，随行撑开，行与行互不覆盖 */
+.api-log-item .api-detail {
+  margin: 0 10px 8px;
+  padding: 10px 12px 12px;
   border: 1px solid var(--hairline);
   border-radius: 12px;
-  background: var(--card-solid);
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) transparent;
+  background: color-mix(in srgb, var(--foreground) 3%, var(--card-solid));
 }
-.api-log-detail-area::-webkit-scrollbar { width: 8px; }
-.api-log-detail-area::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
-  border-radius: 999px;
-}
-.api-log-detail-area::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
-}
-.api-detail { display: flex; flex-direction: column; }
-/* 状态行：吸顶，实底 + 底部规则线（无阴影） */
+/* 状态行 */
 .api-metabar {
-  position: sticky; top: 0; z-index: 2;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 9px 12px;
-  background: var(--card-solid);
-  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card-solid));
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
 }
 .api-method {
   flex: none;
@@ -710,7 +693,7 @@ p { margin: 0; text-wrap: pretty; }
 }
 .api-log-empty p { margin: 0; font-size: 12.5px; }
 
-/* maximized overlay */
+/* maximized overlay（包装常驻，仅切换类名，保留行展开状态） */
 .api-log-overlay {
   position: fixed; inset: 0; z-index: 90;
   background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(6px);
@@ -718,6 +701,8 @@ p { margin: 0; text-wrap: pretty; }
   padding: 28px;
   animation: apiFade 0.18s var(--ease);
 }
+.api-log-inline { display: contents; }
+@keyframes apiFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes apiFade { from { opacity: 0; } to { opacity: 1; } }
 .api-log-overlay .api-log-panel {
   width: min(1080px, 100%); height: 100%;
@@ -726,7 +711,6 @@ p { margin: 0; text-wrap: pretty; }
   border-radius: 20px; box-shadow: 0 24px 80px rgba(15, 23, 42, 0.35);
   overflow: hidden; padding: 20px;
 }
-/* 最大化时列表占 55%，详情占剩余全部，两段各自滚动 */
-.api-log-overlay .api-log-list-wrap { flex: 1 1 55%; max-height: none; }
-.api-log-overlay .api-log-detail-area { flex: 1 1 45%; margin-top: 14px; }
+/* 最大化时列表撑满剩余空间，整体滚动 */
+.api-log-overlay .api-log-list-wrap { flex: 1 1 auto; max-height: none; }
 .icon-button.tiny { width: 22px; height: 22px; border-radius: 6px; }
