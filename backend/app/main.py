@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AliasChoices, BaseModel, Field
 
 from .config import CONFIG_KEYS, settings
-from .smp_client import SmpClient, SmpError, api_logs_since, normalize_image, strip_data_url
+from .smp_client import SmpClient, SmpError, api_logs_since, latest_log_cursor, normalize_image, strip_data_url
 
 app = FastAPI(title="Seal Workbench API", version="0.1.0")
 app.add_middleware(
@@ -121,6 +121,12 @@ def get_api_logs(since: int = 0) -> dict[str, Any]:
     """
     logs, cursor = api_logs_since(since)
     return {"logs": logs, "cursor": cursor}
+
+
+@app.get("/api/logs/cursor")
+def get_log_cursor() -> dict[str, int]:
+    """当前最新游标；前端 Clear 后跳到这里，历史不再灌回。"""
+    return {"cursor": latest_log_cursor()}
 
 
 @app.post("/api/seals")

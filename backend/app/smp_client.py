@@ -58,6 +58,12 @@ def api_logs_since(since: int) -> tuple[list[ApiLog], int]:
         return logs, _log_seq
 
 
+def latest_log_cursor() -> int:
+    """当前最新游标（供前端 Clear 后跳位，避免历史被重新灌回）。"""
+    with _api_logs_lock:
+        return _log_seq
+
+
 def _now_hms() -> str:
     return datetime.now().strftime("%H:%M:%S")
 

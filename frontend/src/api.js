@@ -29,4 +29,11 @@ export const api = {
     if (!response.ok) throw new Error(payload.detail || `Request failed (${response.status})`)
     return { logs: payload.logs ?? [], cursor: payload.cursor ?? since }
   },
+  // 当前最新游标（Clear 后跳位，避免历史被重新灌回）。
+  latestLogCursor: async () => {
+    const response = await fetch('/api/logs/cursor')
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(payload.detail || `Request failed (${response.status})`)
+    return payload.cursor ?? 0
+  },
 }

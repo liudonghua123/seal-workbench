@@ -112,7 +112,10 @@ export default function App() {
   }, [])
   const clearApiLogs = useCallback(() => {
     setApiLogs([])
-    logCursorRef.current = 0
+    // 游标跳到后端最新位置：此后只拉新日志，历史不会在下次轮询时灌回。
+    api.latestLogCursor?.()
+      .then((cursor) => { logCursorRef.current = cursor })
+      .catch(() => { /* 取不到就保持原游标，最多灌回一轮 */ })
   }, [])
   useEffect(() => {
     if (!api.apiLogsSince) return
