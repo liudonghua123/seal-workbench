@@ -100,14 +100,22 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('seal-workbench-lang', lang) }, [lang])
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 3600); return () => clearTimeout(id) }, [toast])
 
-  // 轮询 API 调用日志（后端 take 语义：取出即清空缓冲）。
+  // 轮询 API 调用日志（游标增量拉取：多标签页互不干扰，刷新页面可恢复近期历史）。
+  const logCursorRef = useRef(0)
   const pollApiLogs = useCallback(() => {
-    api.takeApiLogs?.()
-      .then((logs) => { if (Array.isArray(logs) && logs.length) setApiLogs((prev) => [...prev, ...logs].slice(-50)) })
+    api.apiLogsSince?.(logCursorRef.current)
+      .then(({ logs, cursor }) => {
+        logCursorRef.current = cursor
+        if (Array.isArray(logs) && logs.length) setApiLogs((prev) => [...prev, ...logs].slice(-200))
+      })
       .catch(() => { /* 面板不可用时静默 */ })
   }, [])
+  const clearApiLogs = useCallback(() => {
+    setApiLogs([])
+    logCursorRef.current = 0
+  }, [])
   useEffect(() => {
-    if (!api.takeApiLogs) return
+    if (!api.apiLogsSince) return
     pollApiLogs()
     const id = setInterval(pollApiLogs, 2000)
     return () => clearInterval(id)
@@ -559,7 +567,7 @@ export default function App() {
             logs={apiLogs}
             loading={false}
             onRefresh={pollApiLogs}
-            onClear={() => setApiLogs([])}
+            onClear={clearApiLogs}
           />
         </aside>
       </main>

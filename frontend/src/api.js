@@ -22,11 +22,11 @@ export const api = {
   sign: (payload) => request('/sign', payload),
   verifyMessage: (payload) => request('/verify/message', payload),
   verifyPdf: (payload) => request('/verify/pdf', payload),
-  // 取出 API 调用日志（take 语义；后端 /api/logs 提供并清空缓冲）。
-  takeApiLogs: async () => {
-    const response = await fetch('/api/logs')
+  // 增量拉取 API 调用日志（后端游标模式：返回 id > since 的日志与新游标）。
+  apiLogsSince: async (since) => {
+    const response = await fetch(`/api/logs?since=${encodeURIComponent(since)}`)
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(payload.detail || `Request failed (${response.status})`)
-    return payload.logs ?? []
+    return { logs: payload.logs ?? [], cursor: payload.cursor ?? since }
   },
 }

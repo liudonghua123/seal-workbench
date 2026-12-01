@@ -24,8 +24,8 @@ SUCCESS_CODES = {"1", "00000"}
 RESPONSE_LOG_CAP = 20_000
 # 参数值展示截断长度（file_data 等超大字段只展示前缀）。
 PARAM_LOG_CAP = 200
-# 全局日志缓冲上限。
-API_LOGS_CAP = 50
+# 全局日志缓冲上限（游标拉取模式：日志保留到被新日志挤出）。
+API_LOGS_CAP = 200
 
 
 class ApiLog(dict):
@@ -34,21 +34,28 @@ class ApiLog(dict):
 
 _api_logs: list[ApiLog] = []
 _api_logs_lock = threading.Lock()
+_log_seq = 0
 
 
 def push_api_log(log: ApiLog) -> None:
-    """记录一条日志；超出容量时丢弃最旧的。"""
+    """记录一条日志；超出容量时丢弃最旧的。
+
+    id 为单调递增序号，供客户端 ?since=<id> 增量拉取。
+    """
+    global _log_seq
     with _api_logs_lock:
+        _log_seq += 1
+        log["id"] = str(_log_seq)
         _api_logs.append(log)
         if len(_api_logs) > API_LOGS_CAP:
             del _api_logs[: len(_api_logs) - API_LOGS_CAP]
 
 
-def take_api_logs() -> list[ApiLog]:
-    """取出全部日志（take 语义，取出后清空）。"""
+def api_logs_since(since: int) -> tuple[list[ApiLog], int]:
+    """返回 id > since 的日志与最新游标；缓冲不清空（多客户端互不干扰）。"""
     with _api_logs_lock:
-        logs, _api_logs[:] = _api_logs[:], []
-        return logs
+        logs = [log for log in _api_logs if int(log.get("id", 0)) > since]
+        return logs, _log_seq
 
 
 def _now_hms() -> str:
@@ -137,8 +144,7 @@ class SmpClient:
             if response_text
             else (error or "")
         )
-        push_api_log(ApiLog(
-            id=uuid.uuid4().hex,
+        log = ApiLog(
             time=_now_hms(),
             method="POST",
             path=path,
@@ -151,7 +157,8 @@ class SmpClient:
             response=response,
             response_size=len(response_text.encode("utf-8")),
             response_headers=response_headers,
-        ))
+        )
+        push_api_log(log)
 
     def post(self, path: str, **params: Any) -> Any:
         started = time.monotonic()

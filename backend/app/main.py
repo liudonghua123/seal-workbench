@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AliasChoices, BaseModel, Field
 
 from .config import CONFIG_KEYS, settings
-from .smp_client import SmpClient, SmpError, normalize_image, strip_data_url, take_api_logs
+from .smp_client import SmpClient, SmpError, api_logs_since, normalize_image, strip_data_url
 
 app = FastAPI(title="Seal Workbench API", version="0.1.0")
 app.add_middleware(
@@ -114,9 +114,13 @@ def get_config() -> dict[str, Any]:
 
 
 @app.get("/api/logs")
-def get_api_logs() -> dict[str, Any]:
-    """取出 SMP 调用日志（take 语义，取出即清空后端缓冲）。"""
-    return {"logs": take_api_logs()}
+def get_api_logs(since: int = 0) -> dict[str, Any]:
+    """增量拉取 SMP 调用日志：返回 id > since 的日志与最新游标。
+
+    缓冲不清空，多客户端（多标签页）各自用游标跟进互不干扰。
+    """
+    logs, cursor = api_logs_since(since)
+    return {"logs": logs, "cursor": cursor}
 
 
 @app.post("/api/seals")
