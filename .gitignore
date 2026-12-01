@@ -23,3 +23,4 @@ Thumbs.db
 # tauri generated schemas
 src-tauri/gen/schemas/
 SealWorkbench-portable.exe
+.taste-skill/
