@@ -1,18 +1,72 @@
-"""SMP 签章 API 客户端：HMAC-SHA256 签名 + form-urlencoded 请求。"""
+"""SMP 签章 API 客户端：HMAC-SHA256 签名 + form-urlencoded 请求。
+
+每次调用记录 Postman 风格的详细报文（参数、请求头、状态码、原始响应、耗时），
+供前端「API 日志」面板展示；take 语义，取出即清空缓冲。
+"""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
 import json
+import threading
 import time
 import uuid
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 
 import requests
 
 SUCCESS_CODES = {"1", "00000"}
+
+# 单条日志保留的响应字符上限（Base64 签名结果可能很大）。
+RESPONSE_LOG_CAP = 20_000
+# 参数值展示截断长度（file_data 等超大字段只展示前缀）。
+PARAM_LOG_CAP = 200
+# 全局日志缓冲上限。
+API_LOGS_CAP = 50
+
+
+class ApiLog(dict):
+    """一条 SMP 调用日志（dict 便于直接 JSON 序列化）。"""
+
+
+_api_logs: list[ApiLog] = []
+_api_logs_lock = threading.Lock()
+
+
+def push_api_log(log: ApiLog) -> None:
+    """记录一条日志；超出容量时丢弃最旧的。"""
+    with _api_logs_lock:
+        _api_logs.append(log)
+        if len(_api_logs) > API_LOGS_CAP:
+            del _api_logs[: len(_api_logs) - API_LOGS_CAP]
+
+
+def take_api_logs() -> list[ApiLog]:
+    """取出全部日志（take 语义，取出后清空）。"""
+    with _api_logs_lock:
+        logs, _api_logs[:] = _api_logs[:], []
+        return logs
+
+
+def _now_hms() -> str:
+    return datetime.now().strftime("%H:%M:%S")
+
+
+def _truncate(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + "…"
+
+
+def _request_view(body: dict[str, str]) -> dict[str, str]:
+    """日志展示用的参数视图：长值（如 file_data Base64）截断。"""
+    return {
+        k: (v if len(v) <= PARAM_LOG_CAP else f"{v[:PARAM_LOG_CAP]}…[{len(v)} chars]")
+        for k, v in body.items()
+    }
 
 
 class SmpError(RuntimeError):
@@ -66,25 +120,103 @@ class SmpClient:
             raise SmpError(f"{path} 调用失败 [{code}]: {payload.get('msg', '')}")
         return payload.get("data", payload)
 
-    def post(self, path: str, **params: Any) -> Any:
-        body = self._with_common(params)
-        response = requests.post(
-            self.base + path,
-            data=body,
-            headers=self._headers(body),
-            timeout=self.timeout,
+    def _record(
+        self,
+        path: str,
+        started: float,
+        body: dict[str, str],
+        headers: dict[str, str],
+        http_status: int,
+        response_headers: dict[str, str],
+        response_text: str,
+        error: str | None = None,
+    ) -> None:
+        """记录一次调用的完整报文。网络失败时 response 为错误说明。"""
+        response = (
+            _truncate(response_text, RESPONSE_LOG_CAP)
+            if response_text
+            else (error or "")
         )
-        return self._parse(response, path)
+        push_api_log(ApiLog(
+            id=uuid.uuid4().hex,
+            time=_now_hms(),
+            method="POST",
+            path=path,
+            url=self.base + path,
+            ok=error is None,
+            http_status=http_status,
+            elapsed_ms=round((time.monotonic() - started) * 1000),
+            request_headers=headers,
+            request=_request_view(body),
+            response=response,
+            response_size=len(response_text.encode("utf-8")),
+            response_headers=response_headers,
+        ))
+
+    def post(self, path: str, **params: Any) -> Any:
+        started = time.monotonic()
+        body = self._with_common(params)
+        headers = {
+            **self._headers(body),
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        try:
+            response = requests.post(
+                self.base + path,
+                data=body,
+                headers=headers,
+                timeout=self.timeout,
+            )
+        except (requests.RequestException, ConnectionError) as exc:
+            self._record(path, started, body, headers, 0, {}, "", error=f"{path} 请求失败: {exc}")
+            raise SmpError(f"{path} 请求失败: {exc}") from exc
+
+        response_headers = {
+            key: ", ".join(response.headers.getlist(key)) if hasattr(response.headers, "getlist") else response.headers.get(key, "")
+            for key in set(response.headers.keys())
+        }
+        text = response.text
+        status = response.status_code
+        try:
+            data = self._parse(response, path)
+        except SmpError as exc:
+            self._record(
+                path, started, body, headers, status, response_headers, text, error=str(exc),
+            )
+            raise
+        self._record(path, started, body, headers, status, response_headers, text)
+        return data
 
     def get(self, path: str, **params: Any) -> Any:
+        started = time.monotonic()
         body = self._with_common(params)
-        response = requests.get(
-            self.base + path,
-            params=body,
-            headers=self._headers(body),
-            timeout=self.timeout,
-        )
-        return self._parse(response, path)
+        headers = self._headers(body)
+        try:
+            response = requests.get(
+                self.base + path,
+                params=body,
+                headers=headers,
+                timeout=self.timeout,
+            )
+        except (requests.RequestException, ConnectionError) as exc:
+            self._record(path, started, body, headers, 0, {}, "", error=f"{path} 请求失败: {exc}")
+            raise SmpError(f"{path} 请求失败: {exc}") from exc
+
+        response_headers = {
+            key: ", ".join(response.headers.getlist(key)) if hasattr(response.headers, "getlist") else response.headers.get(key, "")
+            for key in set(response.headers.keys())
+        }
+        text = response.text
+        status = response.status_code
+        try:
+            data = self._parse(response, path)
+        except SmpError as exc:
+            self._record(
+                path, started, body, headers, status, response_headers, text, error=str(exc),
+            )
+            raise
+        self._record(path, started, body, headers, status, response_headers, text)
+        return data
 
 
 def normalize_image(value: str | None) -> str | None:

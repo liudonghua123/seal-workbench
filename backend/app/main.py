@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AliasChoices, BaseModel, Field
 
 from .config import CONFIG_KEYS, settings
-from .smp_client import SmpClient, SmpError, normalize_image, strip_data_url
+from .smp_client import SmpClient, SmpError, normalize_image, strip_data_url, take_api_logs
 
 app = FastAPI(title="Seal Workbench API", version="0.1.0")
 app.add_middleware(
@@ -111,6 +111,12 @@ def health() -> dict[str, str]:
 def get_config() -> dict[str, Any]:
     """返回 .env 默认值的公开视图；app_secret 只返回是否已配置。"""
     return settings.public_view()
+
+
+@app.get("/api/logs")
+def get_api_logs() -> dict[str, Any]:
+    """取出 SMP 调用日志（take 语义，取出即清空后端缓冲）。"""
+    return {"logs": take_api_logs()}
 
 
 @app.post("/api/seals")

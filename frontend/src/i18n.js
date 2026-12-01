@@ -87,6 +87,11 @@ export const messages = {
     step4: 'Sign',
     step5: 'Verify',
     missingPyhanko: 'PDF verification needs optional pyhanko dependency on the backend.',
+    apiLog: 'API log',
+    apiLogHint: 'Detailed request/response of every SMP call',
+    apiLogRefresh: 'Refresh',
+    apiLogClear: 'Clear',
+    apiLogEmpty: 'No SMP calls yet. Load seals or sign a document to see the details here.',
   },
   zh: {
     appName: '电子签章工作台',
@@ -176,6 +181,11 @@ export const messages = {
     step4: '签署',
     step5: '验证',
     missingPyhanko: 'PDF 验签需要后端安装可选依赖 pyhanko。',
+    apiLog: 'API 日志',
+    apiLogHint: '每次 SMP 调用的详细请求与响应',
+    apiLogRefresh: '刷新',
+    apiLogClear: '清空',
+    apiLogEmpty: '暂无 SMP 调用记录。获取印章或盖章后，这里会显示详细输入输出。',
   },
 }
 
